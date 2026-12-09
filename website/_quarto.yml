@@ -118,13 +118,13 @@ website:
             href: lectures/17-llm-agents.qmd
           - text: "L18: Vision-Language Models"
             href: lectures/18-vlms.qmd
-          - text: "L19-20: Coming Soon"
-            href: "#"
       
       - section: "Module 5: Let's Act & Impact"
         contents:
-          - text: "L19-20: Coming Soon"
-            href: "#"
+          - text: "L20: From Data to Models"
+            href: notes/20-from-data-to-models.qmd
+          - text: "L21: From Models to Systems"
+            href: notes/21-from-models-to-systems.qmd
 
       - section: "Projects"
         contents:

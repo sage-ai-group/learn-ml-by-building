@@ -1,0 +1,95 @@
+---
+title: "Lecture 20: From Data to Models"
+subtitle: "Similarity, fitting, architecture, and evidence"
+description: "Use the trail-camera case study to connect a model's assumptions to the evidence for generalization."
+toc-depth: 2
+css: ../lecture-notes.css
+---
+
+Two trail-camera photos can share a background and contain different animals. To predict the species on a new camera, we have to decide what counts as similar, what the model can learn, and what evidence would support using it.
+
+::: {.callout-note appearance="simple"}
+**Learning goals.** Explain how representation, loss, and architecture affect generalization. Design a split or a labeling strategy that answers a specific question about a model.
+:::
+
+## Decide what counts as similar
+
+The training set $D=\{(x_i,y_i)\}_{i=1}^{n}$ tells us the labels of the examples we observed. Predicting $\widehat y(x_{\mathrm{new}})$ requires assumptions about how those examples relate to a new input. Those assumptions are the model's *inductive bias*.
+
+In $k$-NN, the distance defines the neighborhood. The rule gives each of the $k$ selected examples weight $1/k$ in a regression average or a classification vote. A Gaussian process uses a kernel to define which inputs have correlated function values. A sum of kernels can model trend, cycles, smooth variation, and observation noise. The posterior uncertainty depends on those choices. Both methods use training examples at prediction time and can grow with the data.
+
+Parametric methods summarize the data in a fixed-size rule $f_\theta(x)$. Logistic regression models $P(y\mid x)$ directly, while naive Bayes uses $P(x\mid y)$ and a class prior. A fixed-depth tree learns which coordinates to split, where to split them, and what to predict in each leaf. Ensembles use complementary errors. Bagging aggregates fits on resampled data, and boosting adds models in sequence to improve the current fit.
+
+![Two ways to define a neighborhood on the same conceptual inputs. A nearest-neighbor rule uses distances from the query. An axis-aligned tree groups inputs by a sequence of coordinate tests.](../assets/lecture-notes/lecture-20/neighborhoods.svg){#fig-neighborhoods width="100%" fig-alt="Two plots show the same points. The first draws a circle around a gold query star and its three nearest neighbors. The second uses a vertical split and one horizontal split to put those points in a tree leaf."}
+
+## Fit the rule to the task
+
+Once we choose a family $f_\theta$, the loss defines what a good fit means. The penalty $\Omega$ controls which parameter values are costly, and $\lambda$ sets its strength.
+
+$$
+\begin{aligned}
+J(\theta)&=\frac{1}{n}\sum_{i=1}^{n}\ell(f_\theta(x_i),y_i)+\lambda\Omega(\theta),\\
+\theta&\leftarrow\theta-\eta\nabla_\theta J(\theta).
+\end{aligned}
+$$
+
+Squared loss targets a conditional mean, absolute loss targets a conditional median, and cross-entropy scores the probability assigned to the true class or next token. Gradient descent moves the parameters to reduce $J$. Held-out examples tell us whether the fitted rule travels beyond the training data.
+
+The wildlife notebook's background-only control got 106 of 168 familiar-camera frames right. The strips contain no animal pixels, so the model can exploit an association between camera and species. Stronger $L_2$ raised whole-frame accuracy on new cameras from 53.1% to 56.6%. The standard readout on annotated animal crops reached 77.4%. A deployed crop detector would need its own evaluation.
+
+## Choose how information moves
+
+Architecture determines which relationships are easy to learn from the input. The choices below describe how one layer or update passes information.
+
+| Architecture | How it uses the input |
+|:--|:--|
+| Flattened MLP | Learns weights tied to input positions. Nonlinear activations let layers compose into nonlinear rules. |
+| CNN | Shares a local filter across positions, so a cue can trigger the same detector after a shift. |
+| RNN / LSTM | Passes a state forward in sequence. LSTM gates help keep useful information across steps. |
+| Attention | Compares a query with keys and combines the corresponding values using similarity-dependent weights. |
+
+: Position, locality, memory, and content offer different ways to share information. {#tbl-routing}
+
+For a query $q_i$, attention weights values $v_j$ by the softmax of $q_i^\top k_j/\sqrt{d_k}$ across keys $k_j$, where $d_k$ is the key dimension. This echoes the weighted sum in $k$-NN. Attention learns its comparison and uses the values in the current context.
+
+![In the synthetic 12-frame experiment, the cue moved from early frames in training to late frames in testing. A shared detector with max pooling and a one-head attention model each classified 200/200 test sequences. The flattened MLP classified 88/200, and the small ungated RNN classified 89/200.](../assets/lecture-notes/lecture-20/shifted-cue.svg){#fig-shift width="100%" fig-alt="Two rows represent twelve frames each. An X marks a training cue within frames 0 to 5 and a test cue within frames 6 to 11."}
+
+## Use data as evidence
+
+To interpret an accuracy score, ask which model was evaluated, what varied between training and testing, and what the average hides. A wildlife camera takes several nearly identical frames in a burst. Holding out one frame can leave its siblings in training. Holding out a burst tests a new event, while holding out a camera tests a new site.
+
+::: {.table-responsive}
+| Split | What the classifier has seen | Correct / tested |
+|:--|:--|:--|
+| Sibling in training | Adjacent frames from test bursts | 51/56 (91.1%) |
+| Burst held out | The test sites, through other bursts | 34/56 (60.7%) |
+| Camera held out | Different sites only | 39/74 (52.7%) |
+
+: The first two runs use the same 56 test photos, model recipe, training size, and camera-species counts. The third uses one frame per burst from eight unseen cameras. {#tbl-splits}
+:::
+
+An aggregate can also hide where a change helps. In the same study, cropping helped substantially at Camera 105 and hurt slightly at Cameras 40 and 78. Compare results by site before drawing a conclusion about where the model should be used.
+
+What should you label with a small budget? To distinguish a camera-majority rule from an animal-crop rule, choose cases where their predictions differ. In the classroom run, a random draw of ten eligible bursts found one disagreement. Labeling disagreements first found all seven, and the crop rule was right on six of them. Use a sample representative of deployment to estimate how often a rule works across the full population.
+
+::: {.table-responsive}
+| Photo | 1 | 2 | 3 | 4 | 5 |
+|:--|:--:|:--:|:--:|:--:|:--:|
+| Rule A | R | O | R | O | O |
+| Rule B | R | O | O | R | O |
+| Label to compare? | | | **Yes** | **Yes** | |
+
+: A schematic from the board. Photos 3 and 4 distinguish the rules. R and O denote raccoon and opossum. {#tbl-disagreement}
+:::
+
+The notebook freezes 520 whole-frame model predictions for Lecture 21, which uses those scores to decide when to review a frame and when to archive it automatically.
+
+---
+
+**Lecture summary.** A prediction for a new input rests on choices about similarity, fitting, and architecture, and its credibility depends on what the evaluation actually tests.
+
+::: {.small .text-muted}
+**Acknowledgment.** These notes draw on the instructor's handwritten notes and draft lecture scripts. OpenAI Codex assisted with editing and typesetting.
+:::
+
+[Next lecture: From Models to Systems](21-from-models-to-systems.qmd)

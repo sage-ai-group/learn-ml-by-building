@@ -1,0 +1,74 @@
+---
+title: "Lecture 21: From Models to Systems"
+subtitle: "Goals, methods, and deployment audits"
+description: "Use decision costs, independent reference labels, and cross-site audits to evaluate an ML system."
+toc-depth: 2
+css: ../lecture-notes.css
+---
+
+A wildlife classifier produces a score. A system decides whether to file the prediction, ask a person to review it, or collect more evidence. Each decision affects what the team can learn after deployment.
+
+::: {.callout-note appearance="simple"}
+**Learning goals.** Translate real costs into a decision objective, evaluate against an independent reference, and design an audit for decisions that routine review misses.
+:::
+
+## Define the goal and how to measure it
+
+Before choosing a model, specify the action, what it costs to get it wrong, and how you will measure the outcome. @fig-loop shows where those choices sit in the system.
+
+![An audit can lead to two changes. Improve the method when it has a fixable weakness. Revisit the goal when the evidence calls for a narrower promise.](../assets/lecture-notes/lecture-21/system-loop.svg){#fig-loop width="100%" fig-alt="Three stages flow from goal and evaluation to method to deployment and audit. Two separate return arrows point from the audit back to the method and back to the goal."}
+
+**Order platelets before demand is known.** In the simulated inventory example, the blood bank observes the weekday and surgery schedule, orders $a$ units, and then sees demand $Y$. An extra unit costs 1 and a missing unit costs 9. Write $(z)_+=\max(z,0)$. The cost of the order is
+
+$$
+\mathrm{Cost}(a,Y)=(a-Y)_+ + 9(Y-a)_+.
+$$
+
+The expected cost is minimized by the conditional 90th percentile, since $9/(9+1)=0.90$. Squared error targets the conditional mean. The weekday baseline orders the historical 90th percentile for that day of the week.
+
+::: {.table-responsive}
+| Ordering rule | Test RMSE | Cost per day |
+|:--|--:|--:|
+| Historical weekday quantile | 7.98 | 12.81 |
+| Boosted conditional mean | **4.80** | 13.31 |
+| Boosted conditional 90th percentile | 6.71 | **8.36** |
+
+: On 180 simulated test days, the model with the best RMSE costs more than the simple weekday baseline. The quantile model has the lowest operating cost of the three rules shown. {#tbl-order}
+:::
+
+**Keep an independent reference.** In the simulated answer-selection exercise, one model learns from 150 human-reference labels. A second model also gets 1,500 labels from a simulated LLM judge biased toward verbose answers. The two sets of predictions are held fixed while the evaluator changes.
+
+::: {.table-responsive}
+| Evaluator | Human-only fit | Mixed-label fit | Gain (points) |
+|:--|--:|--:|--:|
+| Independent human reference | 81.0% | 83.5% | 2.5 |
+| Simulated LLM judge | 82.6% | 91.4% | 8.8 |
+
+: Both evaluators grade the same predictions on 2,400 held-out cases. The judge gives a larger gain because the mixed-label model learns some of its style preference. {#tbl-judge}
+:::
+
+A judge can help generate training labels. Use a held-out human reference to check whether the system learned the behavior you wanted. In this exercise, an answer can be correct and brief, or wrong and well formatted.
+
+## Build a method against that standard
+
+Compare the simplest workable rule with any learned alternative on the cost and reference you defined. A more complex model earns its place when it improves the decision enough to justify the added cost. For the wildlife case, the starting method is the frozen whole-frame classifier from Lecture 20.
+
+## Audit both paths after deployment
+
+In the classroom replay, 226 photos arrive from eight new cameras. The policy sends a photo to a human when the model's score for the predicted species is below 0.95. The rest are auto-archived. Human review reveals errors in its own queue. To learn what happened to the automatic decisions, someone has to check a sample from that path.
+
+![Routine review found 38 errors in 84 reviewed photos. A replay with reference labels found 68 errors among 142 auto-archived photos (47.9%). The blank record for those photos came from the routing policy.](../assets/lecture-notes/lecture-21/archive-audit.svg){#fig-audit width="100%" fig-alt="The raw-score threshold sends 84 of 226 photos to routine human review and 142 to automatic archiving. The archive labels are checked in replay only."}
+
+Sample across cameras because mistakes at one site can share a cause. In repeated notebook audits, randomly checking 15 auto-archived photos across the pool gave estimates with a standard deviation of 11.6 percentage points. Auditing a single camera averaged roughly 22 photos, yet the spread was 23.2 points. For an overall estimate from a stratified audit, account for each camera's share of the archived photos.
+
+The audit gives the team two places to act. To improve the method, test whether a detector and crop reduce species errors across sites. To revise the goal, restrict automatic filing to validated cameras and require human review when a site is new. In either case, keep sampling the automatic path to see whether the change holds.
+
+---
+
+**Lecture summary.** Use the decision's actual cost and an independent reference to evaluate a model, then audit the outcomes your deployment policy rarely reveals.
+
+::: {.small .text-muted}
+**Acknowledgment.** These notes draw on the instructor's handwritten notes and draft lecture scripts. OpenAI Codex assisted with editing and typesetting.
+:::
+
+[Previous lecture: From Data to Models](20-from-data-to-models.qmd)
